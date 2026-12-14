@@ -17,11 +17,8 @@ export async function onRequest(context) {
     });
   }
 
-  return new Response(null, {
-    status: 301,
-    headers: {
-      'Location': `https://kochi.metro.org.in/stations/`,
-      'Cache-Control': 'public, max-age=86400'
-    }
+  return new Response('<!DOCTYPE html><html><head><title>404 - Page Not Found</title><meta name="robots" content="noindex, follow" /></head><body><h1>404 - Station Not Found</h1><p><a href="/stations/">Browse All Stations</a></p></body></html>', {
+    status: 404,
+    headers: { 'Content-Type': 'text/html;charset=UTF-8', 'X-Robots-Tag': 'noindex, follow' }
   });
 }

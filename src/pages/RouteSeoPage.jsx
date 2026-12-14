@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { getStationBySlug } from "../utils/slugify.js";
+import { getStationBySlug, getStationSlug } from "../utils/slugify.js";
 import { calculateRoutes } from "../routing/routeEngine.js";
 import { StationTimeline } from "../components/StationTimeline.jsx";
 import { StationGates } from "../components/StationGates.jsx";
@@ -50,7 +50,15 @@ export function RouteSeoPage({ fromSlug, toSlug, onResetSearch, onOpenPlanner })
     const pageDesc = routes.length > 1
       ? `Kochi Metro route from ${fromStation.name} to ${toStation.name}. Compare ${routes.length} available route options: Fastest takes ${primaryRoute.totalTimeMins} mins (₹${primaryRoute.fare}, ${primaryRoute.switches} switches). Full station list, fares & platform interchange guide.`
       : `Kochi Metro route from ${fromStation.name} to ${toStation.name}. Distance: ${primaryRoute.totalDistanceKm} km, Token Fare: ₹${primaryRoute.fare} (Smart Card: ₹${primaryRoute.smartCardFare || primaryRoute.fare}), Travel Time: ${primaryRoute.totalTimeMins} mins with ${primaryRoute.switches} line changes.`;
-    const canonicalUrl = `https://kochi.metro.org.in/route/${fromSlug}/${toSlug}/`;
+    const canonicalFromSlug = getStationSlug(fromStation);
+    const canonicalToSlug = getStationSlug(toStation);
+    const canonicalUrl = `https://kochi.metro.org.in/route/${canonicalFromSlug}/${canonicalToSlug}/`;
+
+    if (typeof window !== "undefined" && window.history && window.history.replaceState) {
+      if (fromSlug !== canonicalFromSlug || toSlug !== canonicalToSlug) {
+        window.history.replaceState(null, "", `/route/${canonicalFromSlug}/${canonicalToSlug}/`);
+      }
+    }
 
     document.title = pageTitle;
 
@@ -100,7 +108,7 @@ export function RouteSeoPage({ fromSlug, toSlug, onResetSearch, onOpenPlanner })
               "@type": "ListItem",
               "position": 3,
               "name": `${fromStation.name} Metro Station`,
-              "item": `https://kochi.metro.org.in/station/${fromSlug}/`
+              "item": `https://kochi.metro.org.in/station/${canonicalFromSlug}/`
             },
             {
               "@type": "ListItem",

@@ -31,6 +31,27 @@ function replaceRootContent(html, newInnerHtml) {
   return html.replace(/<div\b[^>]*id=["']root["'][^>]*>[\s\S]*?<\/body>/i, `${openTag}${newInnerHtml}</div>\n</body>`);
 }
 
+
+async function render404(env, request) {
+  try {
+    const res404 = await env.ASSETS.fetch(new Request(new URL('/404.html', request.url).toString()));
+    if (res404 && res404.ok) {
+      let html = await res404.text();
+      if (!/name=["']robots["']/i.test(html)) {
+        html = html.replace('</head>', '<meta name="robots" content="noindex, follow" />\n</head>');
+      }
+      return new Response(html, {
+        status: 404,
+        headers: { 'Content-Type': 'text/html;charset=UTF-8', 'X-Robots-Tag': 'noindex, follow' }
+      });
+    }
+  } catch (_) {}
+  return new Response('<!DOCTYPE html><html><head><title>404 - Page Not Found</title><meta name="robots" content="noindex, follow" /></head><body><h1>404 - Page Not Found</h1><p><a href="/">Back to Home</a></p></body></html>', {
+    status: 404,
+    headers: { 'Content-Type': 'text/html;charset=UTF-8', 'X-Robots-Tag': 'noindex, follow' }
+  });
+}
+
 export async function onRequest(context) {
   if (context.passThroughOnException) {
     context.passThroughOnException();
@@ -44,19 +65,37 @@ export async function onRequest(context) {
   const fromSt = getStationBySlug(fromSlug);
   const toSt = getStationBySlug(toSlug);
 
-  const assetResponse = await env.ASSETS.fetch(new Request(new URL('/', request.url).toString()));
+  if (!fromSt || !toSt || fromSt.id === toSt.id) return await render404(env, request);
 
-  if (!fromSt || !toSt || fromSt.id === toSt.id) return assetResponse;
+  const canonicalFromSlug = getStationSlug(fromSt);
+  const canonicalToSlug = getStationSlug(toSt);
+
+  if (fromSlug !== canonicalFromSlug || toSlug !== canonicalToSlug) {
+    return new Response(null, {
+      status: 301,
+      headers: {
+        'Location': `/route/${canonicalFromSlug}/${canonicalToSlug}/`,
+        'Cache-Control': 'public, max-age=86400, s-maxage=604800'
+      }
+    });
+  }
+
+  // Serve pre-rendered static HTML directly when present (0ms pathfinding CPU)
+  try {
+    const staticRes = await env.ASSETS.fetch(request);
+    if (staticRes && staticRes.ok) return staticRes;
+  } catch (_) {}
 
   let routes = [];
   try {
     routes = calculateRoutes(fromSt.id, toSt.id);
-  } catch (err) {}
-  if (!routes || routes.length === 0) return assetResponse;
+  } catch (err) {
+    console.error('Route calculation error:', err);
+  }
+  if (!routes || routes.length === 0) return await render404(env, request);
 
+  const assetResponse = await env.ASSETS.fetch(new Request(new URL('/', request.url).toString()));
   const primaryRoute = routes[0];
-  const canonicalFromSlug = getStationSlug(fromSt);
-  const canonicalToSlug = getStationSlug(toSt);
 
   const title = `${fromSt.name} to ${toSt.name} Metro Route, Fare (₹${primaryRoute.fare}) & Travel Time | Kochi Metro (KMRL)`;
   const description = `Kochi Metro route from ${fromSt.name} to ${toSt.name}: fare ₹${primaryRoute.fare} (smart card ₹${primaryRoute.smartCardFare}), time ${primaryRoute.totalTimeMins} mins, distance ${primaryRoute.totalDistanceKm} km with ${primaryRoute.switches} interchange(s).`;

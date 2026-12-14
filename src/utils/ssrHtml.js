@@ -1,3 +1,4 @@
+import { getStationSlug as canonicalStationSlug } from './slugify.js';
 import { stations } from '../data/kochiMetroData.js';
 import { KOCHI_HUB_IDS } from '../data/popularHubs.js';
 
@@ -34,8 +35,7 @@ export function slugify(text) {
 }
 
 export function getStationSlug(station) {
-  if (!station) return '';
-  return slugify(station.name);
+  return canonicalStationSlug(station);
 }
 
 // Helper to get popular destinations for lateral linking

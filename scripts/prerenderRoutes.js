@@ -114,6 +114,8 @@ function renderStationSeoHtml(st) {
 
 let routeCount = 0;
 const prerenderedRouteUrls = [];
+const sitemapHubUrls = [];
+const MAX_SITEMAP_ROUTES = 150;
 
 // 1. Pre-render All Routable Station Pairs (100% Coverage)
 stations.forEach(fromSt => {
@@ -127,17 +129,22 @@ stations.forEach(fromSt => {
         fs.mkdirSync(routeDir, { recursive: true });
         fs.writeFileSync(path.join(routeDir, "index.html"), routeHtml, "utf8");
         routeCount++;
-        prerenderedRouteUrls.push(`${BASE_URL}/route/${fromSlug}/${toSlug}/`);
+        const url = `${BASE_URL}/route/${fromSlug}/${toSlug}/`;
+        prerenderedRouteUrls.push(url);
+        if (KOCHI_HUB_IDS.includes(fromSt.id) && KOCHI_HUB_IDS.includes(toSt.id)) {
+          sitemapHubUrls.push(url);
+        }
       }
     }
   });
 });
 
-// Guarantee 100% Parity: Update sitemap-routes.xml with exact routes rendered on disk
+// Write lean high-intent sitemap-routes.xml (100% subset of pre-rendered routes)
+const sitemapRouteUrls = [...new Set([...sitemapHubUrls, ...prerenderedRouteUrls])].slice(0, MAX_SITEMAP_ROUTES);
 const today = new Date().toISOString().split("T")[0];
 const exactRoutesXml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${prerenderedRouteUrls.map(url => `  <url>
+${sitemapRouteUrls.map(url => `  <url>
     <loc>${url}</loc>
     <lastmod>${today}</lastmod>
     <changefreq>weekly</changefreq>
@@ -147,7 +154,7 @@ ${prerenderedRouteUrls.map(url => `  <url>
 
 fs.writeFileSync(path.resolve("dist/sitemap-routes.xml"), exactRoutesXml, "utf8");
 fs.writeFileSync(path.resolve("public/sitemap-routes.xml"), exactRoutesXml, "utf8");
-console.log(`Synced exact 100% parity sitemap-routes.xml (${routeCount} pre-rendered routes) to dist/ and public/`);
+console.log(`Synced lean sitemap-routes.xml (${sitemapRouteUrls.length} top hub routes out of ${routeCount} pre-rendered) to dist/ and public/`);
 
 // 2. Pre-render All Station Pages
 let stationCount = 0;

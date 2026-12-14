@@ -30,6 +30,27 @@ function replaceRootContent(html, newInnerHtml) {
   return html.replace(/<div\b[^>]*id=["']root["'][^>]*>[\s\S]*?<\/body>/i, `${openTag}${newInnerHtml}</div>\n</body>`);
 }
 
+
+async function render404(env, request) {
+  try {
+    const res404 = await env.ASSETS.fetch(new Request(new URL('/404.html', request.url).toString()));
+    if (res404 && res404.ok) {
+      let html = await res404.text();
+      if (!/name=["']robots["']/i.test(html)) {
+        html = html.replace('</head>', '<meta name="robots" content="noindex, follow" />\n</head>');
+      }
+      return new Response(html, {
+        status: 404,
+        headers: { 'Content-Type': 'text/html;charset=UTF-8', 'X-Robots-Tag': 'noindex, follow' }
+      });
+    }
+  } catch (_) {}
+  return new Response('<!DOCTYPE html><html><head><title>404 - Page Not Found</title><meta name="robots" content="noindex, follow" /></head><body><h1>404 - Page Not Found</h1><p><a href="/">Back to Home</a></p></body></html>', {
+    status: 404,
+    headers: { 'Content-Type': 'text/html;charset=UTF-8', 'X-Robots-Tag': 'noindex, follow' }
+  });
+}
+
 export async function onRequest(context) {
   if (context.passThroughOnException) {
     context.passThroughOnException();
@@ -37,15 +58,29 @@ export async function onRequest(context) {
   const { params, env, request } = context;
 
   const slug = params.slug;
-  const assetResponse = await env.ASSETS.fetch(new Request(new URL('/', request.url).toString()));
-
   const st = getStationBySlug(slug);
-  if (!st) return assetResponse;
-
-  const lineIds = Array.isArray(st.lines) ? st.lines : (st.line ? [st.line] : []);
-  const lineNames = lineIds.map(id => (lines[id] ? lines[id].name : id)).filter(Boolean).join(', ') || 'Metro';
+  if (!st) return await render404(env, request);
 
   const canonicalSlug = getStationSlug(st);
+  if (slug !== canonicalSlug) {
+    return new Response(null, {
+      status: 301,
+      headers: {
+        'Location': `/station/${canonicalSlug}/`,
+        'Cache-Control': 'public, max-age=86400, s-maxage=604800'
+      }
+    });
+  }
+
+  // Serve pre-rendered static HTML directly when present
+  try {
+    const staticRes = await env.ASSETS.fetch(request);
+    if (staticRes && staticRes.ok) return staticRes;
+  } catch (_) {}
+
+  const assetResponse = await env.ASSETS.fetch(new Request(new URL('/', request.url).toString()));
+  const lineIds = Array.isArray(st.lines) ? st.lines : (st.line ? [st.line] : []);
+  const lineNames = lineIds.map(id => (lines[id] ? lines[id].name : id)).filter(Boolean).join(', ') || 'Metro';
   const title = `${st.name} Metro Station Timings, Lines & Fare | Kochi Metro (KMRL)`;
   const description = `${st.name} Metro Station (${lineNames}): Check first and last train timings, ticket fares, connecting lines, and station facilities on Kochi Metro.`;
   const keywords = `${st.name} metro station, ${st.name} metro timing, ${st.name} metro fare, Kochi metro ${st.name}`;

@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { getStationBySlug } from '../utils/slugify.js';
+import { getStationBySlug, getStationSlug } from '../utils/slugify.js';
 import { METRO_LINES } from '../data/lines.js';
 import { INTERCHANGES } from '../data/interchanges.js';
 import { OFFICIAL_PARKING_RATES } from '../data/parkingInfo.js';
@@ -31,7 +31,14 @@ export function StationSeoPage({ stationSlug, onBackToHome, onPlanFromStation, l
     const pageTitle = `${station.name} Metro Station Timings, Lines, Fare & Parking | Kochi Metro`;
     const pageDesc = `${station.name} Metro Station (${lineNames}): First train at ${firstTrainStr} (weekdays) / 08:00 AM (Sundays), last train at ${lastTrainStr}. Check platform timetables, fare, parking rates & gate guide.`;
     const keywords = `${station.name} metro station, ${station.name} metro first train timing, ${station.name} metro last train timing, ${station.name} metro parking charges, ${station.name} metro lines, kochi metro ${station.name}`;
-    const canonicalUrl = `https://kochi.metro.org.in/station/${stationSlug}/`;
+    const canonicalSlug = getStationSlug(station);
+    const canonicalUrl = `https://kochi.metro.org.in/station/${canonicalSlug}/`;
+
+    if (typeof window !== "undefined" && window.history && window.history.replaceState) {
+      if (stationSlug !== canonicalSlug) {
+        window.history.replaceState(null, "", `/station/${canonicalSlug}/`);
+      }
+    }
 
     document.title = pageTitle;
 
